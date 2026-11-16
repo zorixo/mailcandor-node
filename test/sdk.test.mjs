@@ -66,3 +66,12 @@ test('missing key fails loudly at construction', () => {
   assert.throws(() => new Mailcandor(), /Missing API key/);
   if (saved) process.env.MAILCANDOR_API_KEY = saved;
 });
+
+test('apiKeys.remove revokes with DELETE', async () => {
+  const seen = [];
+  const mc = new Mailcandor('k', { fetch: async (url, init) => { seen.push({ url: String(url), init }); return new Response(null, { status: 204 }); } });
+  const { error } = await mc.apiKeys.remove('k1');
+  assert.equal(error, null);
+  assert.equal(seen[0].init.method, 'DELETE');
+  assert.equal(seen[0].url, 'https://api.mailcandor.com/v1/api-keys/k1');
+});

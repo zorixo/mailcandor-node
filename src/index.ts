@@ -149,6 +149,8 @@ class ApiKeys {
   constructor(private c: Mailcandor) {}
   create(params: { name: string; permission?: 'full' | 'sending'; domain_id?: string }) { return this.c.request<{ id: string; name: string; permission: string; token: string }>('POST', '/api-keys', params); }
   list(params: ListParams = {}) { return this.c.request<Page<Json>>('GET', '/api-keys', undefined, { query: params }); }
+  /** Revoke a key. It stops working at once. */
+  remove(id: string) { return this.c.request<null>('DELETE', `/api-keys/${encodeURIComponent(id)}`); }
 }
 
 class Receiving {

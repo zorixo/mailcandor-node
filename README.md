@@ -30,7 +30,7 @@ Every call returns `{ data, error }` and never throws for an API or network erro
 | Batch | `batch.send` (up to 100) |
 | Scheduling | `scheduledAt: 'in 2 hours'` or an ISO date, up to 30 days |
 | Domains | `domains.create` (incl. `custom_return_path`), `list`, `get`, `verify`, `health` |
-| API keys | `apiKeys.create` (`sending` keys can be locked to one domain), `list` |
+| API keys | `apiKeys.create` (`sending` keys can be locked to one domain), `list`, `remove` (revoke) |
 | Receiving | `receiving.list`, `get`, `attachments.list`, `attachments.get` (signed `download_url`) |
 | Webhooks | `webhooks.create`, `list`, `get`, `update`, `remove`, `rotateSecret`, `messages`, `attempts`, `replay` |
 | Suppressions, reviews | `suppressions.*`, `reviews.*`, `usage()`, `whoami()` |
