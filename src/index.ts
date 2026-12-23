@@ -11,9 +11,11 @@ export type ListParams = { limit?: number; after?: string; before?: string };
 
 export type Attachment = { filename: string; content: string | Buffer; content_type?: string; content_id?: string };
 export type SendEmail = {
-  from: string;
+  /** Required unless the template sets it. */
+  from?: string;
   to: string | string[];
-  subject: string;
+  /** Required unless the template sets it. */
+  subject?: string;
   html?: string;
   text?: string;
   cc?: string | string[];
@@ -22,12 +24,22 @@ export type SendEmail = {
   /** Same as reply_to, Resend-style. */
   replyTo?: string | string[];
   headers?: Record<string, string>;
-  tags?: Array<{ name: string; value: string }> | string[];
+  tags?: Array<{ name: string; value: string }> | Record<string, string>;
   attachments?: Attachment[];
   /** ISO 8601 or "in 10 minutes" / "in 2 hours" / "in 3 days", up to 30 days ahead. */
   scheduled_at?: string;
   scheduledAt?: string | Date;
+  /** Send a stored template instead of html and text. */
+  template?: { id: string; variables?: Record<string, string | number> };
 };
+
+export type ContactInput = { first_name?: string | null; last_name?: string | null; unsubscribed?: boolean; topics?: Array<{ id: string; subscription: 'opt_in' | 'opt_out' }> };
+export type BroadcastInput = { audience_id: string; from: string; subject: string; topic_id?: string | null; name?: string | null; reply_to?: string | string[]; html?: string | null; text?: string | null };
+export type TemplateInput = {
+  name: string; from?: string | null; subject?: string | null; reply_to?: string | string[]; html?: string | null; text?: string | null;
+  variables?: Array<{ key: string; type?: 'string' | 'number'; fallback_value?: string | number | null }>;
+};
+export type Deleted = { object: string; id: string; deleted: boolean };
 export type RequestOptions = { idempotencyKey?: string };
 
 export type Options = {
@@ -49,6 +61,12 @@ export class Mailcandor {
   readonly receiving: Receiving;
   readonly suppressions: Suppressions;
   readonly reviews: Reviews;
+  readonly audiences: Audiences;
+  readonly contacts: Contacts;
+  readonly topics: Topics;
+  readonly broadcasts: Broadcasts;
+  readonly templates: Templates;
+  readonly auditEvents: AuditEvents;
   private readonly key: string;
   private readonly baseUrl: string;
   private readonly timeout: number;
@@ -69,6 +87,12 @@ export class Mailcandor {
     this.receiving = new Receiving(this);
     this.suppressions = new Suppressions(this);
     this.reviews = new Reviews(this);
+    this.audiences = new Audiences(this);
+    this.contacts = new Contacts(this);
+    this.topics = new Topics(this);
+    this.broadcasts = new Broadcasts(this);
+    this.templates = new Templates(this);
+    this.auditEvents = new AuditEvents(this);
   }
 
   /** Which team and permission this key has. */
@@ -84,7 +108,7 @@ export class Mailcandor {
     const headers: Record<string, string> = {
       Authorization: `Bearer ${this.key}`,
       Accept: 'application/json',
-      'User-Agent': 'mailcandor-node/0.1.0',
+      'User-Agent': 'mailcandor-node/1.0.0',
     };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (opts.idempotencyKey) headers['Idempotency-Key'] = opts.idempotencyKey;
@@ -138,9 +162,11 @@ class Batch {
 
 class Domains {
   constructor(private c: Mailcandor) {}
-  create(params: { name: string; region?: 'us-east-1' | 'eu-west-1' | 'ap-south-1'; custom_return_path?: string }) { return this.c.request<Json>('POST', '/domains', params); }
+  create(params: { name: string; custom_return_path?: string }) { return this.c.request<Json>('POST', '/domains', params); }
   list(params: ListParams = {}) { return this.c.request<Page<Json>>('GET', '/domains', undefined, { query: params }); }
   get(id: string) { return this.c.request<Json>('GET', `/domains/${encodeURIComponent(id)}`); }
+  /** Remove a domain. Sending from it stops at once. */
+  remove(id: string) { return this.c.request<null>('DELETE', `/domains/${encodeURIComponent(id)}`); }
   verify(id: string) { return this.c.request<Json>('POST', `/domains/${encodeURIComponent(id)}/verify`); }
   health(id: string) { return this.c.request<Json>('GET', `/domains/${encodeURIComponent(id)}/health`); }
 }
@@ -168,8 +194,8 @@ class ReceivingAttachments {
 
 class Suppressions {
   constructor(private c: Mailcandor) {}
-  list(params: ListParams = {}) { return this.c.request<Page<Json>>('GET', '/suppressions', undefined, { query: params }); }
-  create(params: { email: string; reason?: string }) { return this.c.request<Json>('POST', '/suppressions', params); }
+  list(params: ListParams & { email?: string } = {}) { return this.c.request<Page<Json>>('GET', '/suppressions', undefined, { query: params }); }
+  create(params: { email?: string; emails?: string[]; reason?: string }) { return this.c.request<{ added: number }>('POST', '/suppressions', params); }
   remove(id: string) { return this.c.request<null>('DELETE', `/suppressions/${encodeURIComponent(id)}`); }
 }
 
@@ -180,8 +206,66 @@ class Reviews {
   reply(id: string, params: { body: string }) { return this.c.request<Json>('POST', `/reviews/${encodeURIComponent(id)}/reply`, params); }
 }
 
+class Audiences {
+  constructor(private c: Mailcandor) {}
+  create(params: { name: string }) { return this.c.request<Json & { id: string }>('POST', '/audiences', params); }
+  list(params: ListParams = {}) { return this.c.request<Page<Json>>('GET', '/audiences', undefined, { query: params }); }
+  get(id: string) { return this.c.request<Json>('GET', `/audiences/${encodeURIComponent(id)}`); }
+  /** Delete an audience and its contacts. */
+  remove(id: string) { return this.c.request<Deleted>('DELETE', `/audiences/${encodeURIComponent(id)}`); }
+}
+
+/** People in an audience. `contact` is a contact's id or email address. */
+class Contacts {
+  constructor(private c: Mailcandor) {}
+  private path(audienceId: string, contact?: string) { return `/audiences/${encodeURIComponent(audienceId)}/contacts${contact === undefined ? '' : `/${encodeURIComponent(contact)}`}`; }
+  create(audienceId: string, params: ContactInput & { email: string }) { return this.c.request<{ id: string }>('POST', this.path(audienceId), params); }
+  list(audienceId: string, params: ListParams = {}) { return this.c.request<Page<Json>>('GET', this.path(audienceId), undefined, { query: params }); }
+  get(audienceId: string, contact: string) { return this.c.request<Json>('GET', this.path(audienceId, contact)); }
+  update(audienceId: string, contact: string, params: ContactInput) { return this.c.request<{ id: string }>('PATCH', this.path(audienceId, contact), params); }
+  remove(audienceId: string, contact: string) { return this.c.request<Deleted>('DELETE', this.path(audienceId, contact)); }
+}
+
+class Topics {
+  constructor(private c: Mailcandor) {}
+  create(params: { name: string; description?: string; default_subscription?: 'opt_in' | 'opt_out' }) { return this.c.request<{ id: string }>('POST', '/topics', params); }
+  list(params: ListParams = {}) { return this.c.request<Page<Json>>('GET', '/topics', undefined, { query: params }); }
+  get(id: string) { return this.c.request<Json>('GET', `/topics/${encodeURIComponent(id)}`); }
+  update(id: string, params: { name?: string; description?: string | null }) { return this.c.request<{ id: string }>('PATCH', `/topics/${encodeURIComponent(id)}`, params); }
+  remove(id: string) { return this.c.request<Deleted>('DELETE', `/topics/${encodeURIComponent(id)}`); }
+}
+
+class Broadcasts {
+  constructor(private c: Mailcandor) {}
+  /** Create a draft. Nothing is sent until send(). */
+  create(params: BroadcastInput) { return this.c.request<{ id: string }>('POST', '/broadcasts', params); }
+  list(params: ListParams = {}) { return this.c.request<Page<Json>>('GET', '/broadcasts', undefined, { query: params }); }
+  get(id: string) { return this.c.request<Json>('GET', `/broadcasts/${encodeURIComponent(id)}`); }
+  update(id: string, params: Partial<BroadcastInput>) { return this.c.request<{ id: string }>('PATCH', `/broadcasts/${encodeURIComponent(id)}`, params); }
+  /** Send to every subscribed contact, now or at scheduled_at. */
+  send(id: string, params: { scheduled_at?: string } = {}) { return this.c.request<{ id: string; status: string; scheduled_at: string | null }>('POST', `/broadcasts/${encodeURIComponent(id)}/send`, params); }
+  /** Delete a draft, or cancel a scheduled broadcast. */
+  remove(id: string) { return this.c.request<Deleted>('DELETE', `/broadcasts/${encodeURIComponent(id)}`); }
+}
+
+class Templates {
+  constructor(private c: Mailcandor) {}
+  create(params: TemplateInput) { return this.c.request<{ id: string }>('POST', '/templates', params); }
+  list(params: ListParams = {}) { return this.c.request<Page<Json>>('GET', '/templates', undefined, { query: params }); }
+  get(id: string) { return this.c.request<Json>('GET', `/templates/${encodeURIComponent(id)}`); }
+  update(id: string, params: Partial<TemplateInput>) { return this.c.request<{ id: string }>('PATCH', `/templates/${encodeURIComponent(id)}`, params); }
+  remove(id: string) { return this.c.request<Deleted>('DELETE', `/templates/${encodeURIComponent(id)}`); }
+}
+
+class AuditEvents {
+  constructor(private c: Mailcandor) {}
+  /** action: one action, or a prefix ending in a dot such as "member." */
+  list(params: ListParams & { action?: string } = {}) { return this.c.request<Page<Json>>('GET', '/audit-events', undefined, { query: params }); }
+}
+
 class Webhooks {
   constructor(private c: Mailcandor) {}
+  /** The reply holds signing_secret, shown this once. */
   create(params: { url: string; events: string[] }) { return this.c.request<Json & { signing_secret: string }>('POST', '/webhooks', params); }
   list(params: ListParams = {}) { return this.c.request<Page<Json>>('GET', '/webhooks', undefined, { query: params }); }
   get(id: string) { return this.c.request<Json>('GET', `/webhooks/${encodeURIComponent(id)}`); }

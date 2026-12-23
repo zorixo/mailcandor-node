@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { Mailcandor, verifyWebhook } from '../dist/index.js';
 
 function fakeFetch(status, body, seen) {
@@ -74,4 +75,21 @@ test('apiKeys.remove revokes with DELETE', async () => {
   assert.equal(error, null);
   assert.equal(seen[0].init.method, 'DELETE');
   assert.equal(seen[0].url, 'https://api.mailcandor.com/v1/api-keys/k1');
+});
+
+test('contacts and broadcasts build nested paths, and send posts a body', async () => {
+  const seen = [];
+  const mc = new Mailcandor('k', { fetch: fakeFetch(200, {}, seen) });
+  await mc.contacts.update('a1', 'jo+x@b.test', { first_name: 'Jo' });
+  await mc.broadcasts.send('b1');
+  await mc.auditEvents.list({ action: 'member.' });
+  assert.equal(seen[0].url, 'https://api.mailcandor.com/v1/audiences/a1/contacts/jo%2Bx%40b.test');
+  assert.equal(seen[0].init.method, 'PATCH');
+  assert.equal(seen[1].url, 'https://api.mailcandor.com/v1/broadcasts/b1/send');
+  assert.equal(seen[1].init.body, '{}');
+  assert.equal(seen[2].url, 'https://api.mailcandor.com/v1/audit-events?action=member.');
+});
+
+test('CommonJS code can require the package', () => {
+  assert.equal(typeof createRequire(import.meta.url)('mailcandor').Mailcandor, 'function');
 });

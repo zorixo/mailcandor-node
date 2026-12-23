@@ -1,18 +1,46 @@
 {
   "name": "mailcandor",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Official Node.js and TypeScript SDK for the Mailcandor email API",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
-  "files": ["dist"],
-  "engines": { "node": ">=18" },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test test/"
+    "test": "npm run build && node --test test/",
+    "prepublishOnly": "npm test"
   },
-  "devDependencies": { "typescript": "^5.6.0", "@types/node": "^22.0.0" },
-  "keywords": ["email", "mailcandor", "transactional", "api", "smtp"]
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "@types/node": "^22.0.0"
+  },
+  "keywords": [
+    "email",
+    "mailcandor",
+    "transactional",
+    "api",
+    "smtp"
+  ],
+  "author": "Zorixo Ventures Ltd",
+  "homepage": "https://mailcandor.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zorixo/mailcandor-node.git"
+  },
+  "bugs": {
+    "url": "https://github.com/zorixo/mailcandor-node/issues"
+  }
 }
